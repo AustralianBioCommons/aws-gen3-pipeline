@@ -2,8 +2,8 @@
 //
 // Pins the release-decoupling contract on the two dbt pipelines
 // (june_refactor_plan docs 06/08):
-//   * write-release-info triggers ONLY on data-v* tag pushes — a software tag
-//     or a plain branch merge must never mutate the releases ledger;
+//   * write-release-info triggers ONLY on project-scoped data tags — another
+//     project, a software tag, or a branch merge must never mutate the ledger;
 //   * dbt-test-and-run stays branch-push CI with no tag trigger;
 //   * CodeBuild receives exactly PROJECT_ID + ENV — every other value resolves
 //     from SSM at build time, and any extra injected variable is a name source
@@ -27,7 +27,7 @@ const cpTemplate = Template.fromStack(stacks.codePipeline);
 const cbTemplate = Template.fromStack(stacks.codeBuild);
 
 describe('release decoupling — pipeline triggers', () => {
-    it('write-release pipeline triggers ONLY on data-v* tags', () => {
+    it('write-release pipeline triggers ONLY on project-scoped data tags', () => {
         cpTemplate.hasResourceProperties('AWS::CodePipeline::Pipeline', {
             Name: names.codepipeline.writeReleaseInfo,
             Triggers: Match.arrayWith([
@@ -35,7 +35,9 @@ describe('release decoupling — pipeline triggers', () => {
                     ProviderType: 'CodeStarSourceConnection',
                     GitConfiguration: Match.objectLike({
                         Push: Match.arrayWith([
-                            Match.objectLike({ Tags: { Includes: ['data-v*'] } }),
+                            Match.objectLike({
+                                Tags: { Includes: [`${config.projectId}-data-v*`] },
+                            }),
                         ]),
                     }),
                 }),

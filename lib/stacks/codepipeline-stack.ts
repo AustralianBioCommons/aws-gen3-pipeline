@@ -1,9 +1,9 @@
 // lib/stacks/codepipeline-stack.ts
 // Two pipelines with decoupled lifecycles (june_refactor_plan docs 06/08):
 // dbt-test-and-run is CI — it runs on every push to the configured branch and
-// never writes a release; write-release-info runs ONLY on a data-v* tag push
-// (a V2 git-tag trigger), so a software release or a plain merge can never
-// mutate the releases ledger.
+// never writes a release; write-release-info runs ONLY on a project-scoped
+// <project>-data-v* tag push (a V2 git-tag trigger), so another project sharing
+// the repo, a software release, or a plain merge cannot mutate its ledger.
 import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as codepipeline from 'aws-cdk-lib/aws-codepipeline';
@@ -146,7 +146,7 @@ export class CodePipelineStack extends cdk.Stack {
             ],
         });
 
-        // 2) write-release-info pipeline (data releases — data-v* tags only)
+        // 2) write-release-info pipeline (project-scoped data tags only)
         const relSourceOutput = new codepipeline.Artifact('RelSourceArtifact');
         const relBuildOutput = new codepipeline.Artifact('RelBuildArtifact');
 
@@ -173,13 +173,14 @@ export class CodePipelineStack extends cdk.Stack {
                 pipelineType: codepipeline.PipelineType.V2,
                 role: pipelineRole,
                 artifactBucket,
-                // DATA tags only — a software tag (v*) or a branch push must
-                // never cut a data release (doc 08's decoupling invariant).
+                // Project-scoped DATA tags only. Several environments can
+                // watch the same dbt repository, so a shared data-v* pattern
+                // would release all of them from one tag.
                 triggers: [{
                     providerType: codepipeline.ProviderType.CODE_STAR_SOURCE_CONNECTION,
                     gitConfiguration: {
                         sourceAction: relSourceAction,
-                        pushFilter: [{ tagsIncludes: ['data-v*'] }],
+                        pushFilter: [{ tagsIncludes: [`${config.projectId}-data-v*`] }],
                     },
                 }],
             },
